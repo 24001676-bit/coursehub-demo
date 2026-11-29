@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from .database import engine
 from .schemas import CapacityUpdate, EnrollmentCreate  # Khai báo CapacityUpdate chuẩn
+from backend.app.section_filters import filter_sections
 
 logger = logging.getLogger(__name__)
 
@@ -16,6 +17,10 @@ app = FastAPI(
     version="0.4.0",
     description="API thuc hanh Buoi 4 transaction, locking va hieu nang",
 )
+
+from .demo_guard import demo_read_only_guard
+app.middleware("http")(demo_read_only_guard)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -125,6 +130,7 @@ def get_section_detail(section_id: str) -> dict[str, object]:
 
 @app.get("/sections")
 def list_sections(
+    course_code: str | None = None,
     available_only: bool = False,
 ) -> list[dict[str, object]]:
     sql = """
@@ -137,7 +143,11 @@ def list_sections(
 
     with engine.connect() as connection:
         rows = connection.execute(text(sql)).mappings().all()
-    return [dict(row) for row in rows]
+    return filter_sections(
+        rows,
+        course_code=course_code,
+        available_only=available_only,
+    )
 
 
 @app.patch("/sections/{section_id}/capacity")
